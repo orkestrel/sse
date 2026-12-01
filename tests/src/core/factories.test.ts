@@ -40,7 +40,8 @@ describe('createSSEParser', () => {
 		expect(first.parse('\n\n')).toEqual([{ data: 'a' }])
 	})
 
-	it('F1 two createSSEParser() instances are fully independent (state isolation)', () => {
+	// F1: state isolation across factory instances
+	it('isolates buffer state across two createSSEParser() instances', () => {
 		const first = createSSEParser()
 		const second = createSSEParser()
 
@@ -50,7 +51,8 @@ describe('createSSEParser', () => {
 		expect(first.parse('\n\n')).toEqual([{ data: 'buffered', event: 'a' }])
 	})
 
-	it('F2 a factory parser behaves identically to `new SSEParser()` over a shared corpus', () => {
+	// F2: parity with new SSEParser()
+	it('matches new SSEParser() behavior over a shared corpus', () => {
 		const corpus =
 			'event: delta\ndata: The\n\n' +
 			'event: delta\ndata: quick\n\n' +
@@ -62,7 +64,8 @@ describe('createSSEParser', () => {
 		expect(fromFactory).toEqual(fromClass)
 	})
 
-	it('F2 factory options thread through — createSSEParser({ limit }) overflows like the class', () => {
+	// F2: options propagation
+	it('forwards limit options so createSSEParser({ limit }) overflows like the class', () => {
 		const factoryThrown = captureError(() => createSSEParser({ limit: 5 }).parse('123456'))
 		const classThrown = captureError(() => new SSEParser({ limit: 5 }).parse('123456'))
 

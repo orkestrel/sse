@@ -171,19 +171,19 @@ describe('SSEParser — blank-line dispatch and multiple events', () => {
 })
 
 describe('SSEParser — empty-data dispatch (no spurious events)', () => {
-	it('does not emit on a blank line with no accumulated data', () => {
+	it('emits nothing on a blank line with no accumulated data', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('\n')).toEqual([])
 	})
 
-	it('does not emit a comment-only "event"', () => {
+	it('emits nothing for a comment-only block', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse(': just a comment\n\n')).toEqual([])
 	})
 
-	it('does not emit a field-only "event" carrying no data', () => {
+	it('emits nothing for a field-only block carrying no data', () => {
 		const parser = new SSEParser()
 
 		// `event` / `id` / `retry` with no `data` → the dispatch emits nothing.
@@ -271,7 +271,7 @@ describe('SSEParser — line endings (CRLF / CR / LF)', () => {
 		])
 	})
 
-	it('handles a CRLF split BETWEEN the \\r and the \\n across two chunks', () => {
+	it('reassembles a CRLF split BETWEEN the \\r and the \\n across two chunks', () => {
 		const parser = new SSEParser()
 
 		// The first chunk ends on a lone `\r` — held back, not flushed as a line, since
@@ -307,7 +307,7 @@ describe('SSEParser — BOM stripping', () => {
 		expect(parser.parse(BOM + 'event: a\ndata: x\n\n')).toEqual([{ data: 'x', event: 'a' }])
 	})
 
-	it('does NOT strip a BOM appearing in a later chunk (first-chunk only)', () => {
+	it('leaves a BOM in a later chunk unstripped (first-chunk only)', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('data: x\n\n')).toEqual([{ data: 'x' }])
@@ -368,7 +368,7 @@ describe('SSEParser — id edge cases', () => {
 })
 
 describe('SSEParser — buffered final event (no trailing blank line)', () => {
-	it('does not emit a complete-but-undispatched event (no blank line yet)', () => {
+	it('withholds a complete-but-undispatched event before its blank line arrives', () => {
 		const parser = new SSEParser()
 
 		// A full `data:` line with no terminating blank line stays buffered.
@@ -497,13 +497,15 @@ describe('SSEParser — output array integrity', () => {
 })
 
 describe('SSEParser — (A) spec conformance', () => {
-	it('A1 a bare `id` (no colon) sets id to the empty string', () => {
+	// A1
+	it('sets id to the empty string for a bare id field with no colon', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('data:second event\nid\n\n')).toEqual([{ data: 'second event', id: '' }])
 	})
 
-	it('A2 sticky last-event-id getter persists across dispatches, updates, and clear', () => {
+	// A2
+	it('persists sticky last-event-id getter across dispatches, updates, and clear', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('id: 1\ndata: a\n\ndata: b\n\n')).toEqual([
@@ -524,7 +526,8 @@ describe('SSEParser — (A) spec conformance', () => {
 		expect(parser.id).toBeUndefined()
 	})
 
-	it('A2b a NUL-voided id does not alter the persisted last-event-id', () => {
+	// A2b
+	it('preserves the persisted last-event-id when a NUL-voided id arrives', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('id: 1\ndata: a\n\n')).toEqual([{ data: 'a', id: '1' }])
@@ -532,7 +535,8 @@ describe('SSEParser — (A) spec conformance', () => {
 		expect(parser.id).toBe('1')
 	})
 
-	it('A2c sticky retry getter persists, ignores invalid retry, and is dropped by clear', () => {
+	// A2c
+	it('persists sticky retry getter, ignores invalid retry, and drops it on clear', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('retry: 100\ndata: a\n\ndata: b\n\n')).toEqual([
@@ -548,7 +552,8 @@ describe('SSEParser — (A) spec conformance', () => {
 		expect(parser.retry).toBeUndefined()
 	})
 
-	it('A3 spec empty-data variants: only complete blank-line-terminated blocks dispatch', () => {
+	// A3
+	it('dispatches only complete blank-line-terminated blocks across empty-data variants', () => {
 		const parser = new SSEParser()
 
 		// 'data\n\ndata\ndata\n\ndata:' — the trailing 'data:' has no terminator yet.
@@ -556,14 +561,16 @@ describe('SSEParser — (A) spec conformance', () => {
 		expect(parser.flush()).toEqual([{ data: '' }])
 	})
 
-	it('A4 field names are case-sensitive — uppercase variants are unknown fields', () => {
+	// A4
+	it('ignores uppercase field names because field matching is case-sensitive', () => {
 		expect(new SSEParser().parse('DATA: x\ndata: real\n\n')).toEqual([{ data: 'real' }])
 		expect(new SSEParser().parse('EVENT: x\ndata: y\n\n')).toEqual([{ data: 'y' }])
 		expect(new SSEParser().parse('ID: x\ndata: y\n\n')).toEqual([{ data: 'y' }])
 		expect(new SSEParser().parse('RETRY: 5\ndata: y\n\n')).toEqual([{ data: 'y' }])
 	})
 
-	it('A5 prefix/superstring field names are ignored, not matched loosely', () => {
+	// A5
+	it('ignores prefix and superstring field names instead of matching loosely', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('dat: x\ndata2: x\ndatas: x\nretryx: 1\ndata: y\n\n')).toEqual([
@@ -571,29 +578,35 @@ describe('SSEParser — (A) spec conformance', () => {
 		])
 	})
 
-	it('A6 only the first colon splits field from value', () => {
+	// A6
+	it('splits field from value on the first colon only', () => {
 		expect(new SSEParser().parse('data: a:b:c\n\n')).toEqual([{ data: 'a:b:c' }])
 	})
 
-	it('A7 a tab after the colon is not stripped — only one leading U+0020 is', () => {
+	// A7
+	it('preserves a tab after the colon because only one leading space is stripped', () => {
 		expect(new SSEParser().parse('data:' + tabulation + 'x\n\n')).toEqual([
 			{ data: tabulation + 'x' },
 		])
 	})
 
-	it('A8 a line of only a colon is a comment', () => {
+	// A8
+	it('treats a line of only a colon as a comment', () => {
 		expect(new SSEParser().parse(':\n\n')).toEqual([])
 	})
 
-	it('A9 a space before the colon makes the line an unknown field', () => {
+	// A9
+	it('treats a line with a space before the colon as an unknown field', () => {
 		expect(new SSEParser().parse('data : x\ndata: y\n\n')).toEqual([{ data: 'y' }])
 	})
 
-	it('A10 retry: 0 survives as the number 0', () => {
+	// A10
+	it('keeps retry 0 as the numeric value 0', () => {
 		expect(new SSEParser().parse('retry: 0\ndata: x\n\n')).toEqual([{ data: 'x', retry: 0 }])
 	})
 
-	it('A11 bogus retry forms are ignored; leading zeros parse fine', () => {
+	// A11
+	it('ignores bogus retry forms while parsing leading zeros as integers', () => {
 		for (const bogus of ['+5', '-5', '5.0', '5e3', '0x10', '1_000']) {
 			const parser = new SSEParser()
 			expect(parser.parse(`retry: ${bogus}\ndata: x\n\n`)).toEqual([{ data: 'x' }])
@@ -602,25 +615,29 @@ describe('SSEParser — (A) spec conformance', () => {
 		expect(new SSEParser().parse('retry: 007\ndata: x\n\n')).toEqual([{ data: 'x', retry: 7 }])
 	})
 
-	it('A12 an empty retry: value is ignored without throwing', () => {
+	// A12
+	it('ignores an empty retry value without throwing', () => {
 		expect(() => new SSEParser().parse('retry:\ndata: x\n\n')).not.toThrow()
 		expect(new SSEParser().parse('retry:\ndata: x\n\n')).toEqual([{ data: 'x' }])
 	})
 
-	it('A13 a keep-alive comment mid-event does not interrupt data concatenation', () => {
+	// A13
+	it('continues concatenating data across a mid-event keep-alive comment', () => {
 		expect(new SSEParser().parse('data: a\n: keep-alive\ndata: b\n\n')).toEqual([{ data: 'a\nb' }])
 	})
 })
 
 describe('SSEParser — (B) cross-chunk / incremental', () => {
-	it('B1 a bare CR then a non-LF next chunk terminates the line', () => {
+	// B1
+	it('terminates the line on a bare CR followed by a non-LF next chunk', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('data: x\r')).toEqual([])
 		expect(parser.parse('y\n\n')).toEqual([{ data: 'x' }])
 	})
 
-	it('B2 a CRLF split across three chunks with an empty middle chunk reassembles', () => {
+	// B2
+	it('reassembles a CRLF split across three chunks with an empty middle chunk', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('data: x\r')).toEqual([])
@@ -628,7 +645,8 @@ describe('SSEParser — (B) cross-chunk / incremental', () => {
 		expect(parser.parse('\n\n')).toEqual([{ data: 'x' }])
 	})
 
-	it("B3 parse('') interleaved at every position of a corpus is a state-preserving no-op", () => {
+	// B3
+	it('preserves state across empty chunks interleaved at every position of a corpus', () => {
 		const corpus = 'event: a\ndata: 1\n\ndata: 2\nid: 9\n\n'
 		const expected = new SSEParser().parse(corpus)
 
@@ -642,14 +660,16 @@ describe('SSEParser — (B) cross-chunk / incremental', () => {
 		expect(feedAll(new SSEParser(), interleaved)).toEqual(expected)
 	})
 
-	it('B4 an empty first chunk does not disarm the BOM strip on the next non-empty chunk', () => {
+	// B4
+	it('keeps BOM stripping armed across a leading empty chunk until the next non-empty chunk', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('')).toEqual([])
 		expect(parser.parse(BOM + 'data: x\n\n')).toEqual([{ data: 'x' }])
 	})
 
-	it('B5 alternating 1-char/large chunks over a realistic corpus equals the whole-string parse', () => {
+	// B5
+	it('matches the whole-string parse when fed alternating 1-char and larger chunks', () => {
 		const corpus =
 			'event: delta\ndata: The\n\n' +
 			'event: delta\ndata: quick\n\n' +
@@ -666,21 +686,24 @@ describe('SSEParser — (B) cross-chunk / incremental', () => {
 })
 
 describe('SSEParser — (C) unicode & encoding', () => {
-	it('C1 a surrogate pair split across chunks rejoins into one character', () => {
+	// C1
+	it('rejoins a surrogate pair split across chunks into one character', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('data: \uD83D')).toEqual([])
 		expect(parser.parse('\uDE00\n\n')).toEqual([{ data: '😀' }])
 	})
 
-	it('C2 a combining sequence split across chunks rejoins', () => {
+	// C2
+	it('rejoins a combining sequence split across chunks', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('data: e')).toEqual([])
 		expect(parser.parse('́\n\n')).toEqual([{ data: 'é' }])
 	})
 
-	it('C3 a CJK payload survives being fed one character at a time', () => {
+	// C3
+	it('preserves a CJK payload fed one character at a time', () => {
 		const parser = new SSEParser()
 		const stream = 'data: 日本語\n\n'
 		const events = []
@@ -689,21 +712,24 @@ describe('SSEParser — (C) unicode & encoding', () => {
 		expect(events).toEqual([{ data: '日本語' }])
 	})
 
-	it('C4 a lone high surrogate at stream end stays buffered, then flush() emits it verbatim', () => {
+	// C4
+	it('buffers a lone high surrogate at stream end and emits it verbatim on flush', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('data: x\uD800')).toEqual([])
 		expect(parser.flush()).toEqual([{ data: 'x\uD800' }])
 	})
 
-	it('C5 a NUL is legal inside data and event values — only id is NUL-voided', () => {
+	// C5
+	it('permits NUL inside data and event values while voiding id alone', () => {
 		expect(new SSEParser().parse('data: a' + NUL + 'b\n\n')).toEqual([{ data: 'a' + NUL + 'b' }])
 		expect(new SSEParser().parse('event: p' + NUL + '\ndata: x\n\n')).toEqual([
 			{ data: 'x', event: 'p' + NUL },
 		])
 	})
 
-	it('C6 a NUL anywhere in an id (start, end, or whole) voids it', () => {
+	// C6
+	it('voids an id containing a NUL at start, end, or whole value', () => {
 		for (const value of [NUL, 'x' + NUL, NUL + 'x']) {
 			const parser = new SSEParser()
 			expect(parser.parse(`id: ${value}\ndata: y\n\n`)).toEqual([{ data: 'y' }])
@@ -712,7 +738,8 @@ describe('SSEParser — (C) unicode & encoding', () => {
 })
 
 describe('SSEParser — (D) adversarial & malformed', () => {
-	it('D1 prototype pollution is inert — __proto__ is an ignored or valued field', () => {
+	// D1
+	it('ignores __proto__ field names and keeps prototype safe when id is __proto__', () => {
 		const first = new SSEParser().parse('__proto__: x\ndata: y\n\n')
 		expect(first).toEqual([{ data: 'y' }])
 		expect(Object.getPrototypeOf(requireValue(first[0]))).toBe(Object.prototype)
@@ -724,30 +751,36 @@ describe('SSEParser — (D) adversarial & malformed', () => {
 		expect(Object.getPrototypeOf(event)).toBe(Object.prototype)
 	})
 
-	it('D2 multiple leading BOMs: only the first strips, the second corrupts the field name', () => {
+	// D2
+	it('strips only the first leading BOM so a second BOM corrupts the field name', () => {
 		expect(new SSEParser().parse(BOM + BOM + 'data: x\n\n')).toEqual([])
 	})
 
-	it('D3 a BOM in a second (non-first) chunk is literal content, not stripped', () => {
+	// D3
+	it('keeps a BOM in a second chunk as literal content instead of stripping it', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('data: a\n\n')).toEqual([{ data: 'a' }])
 		expect(parser.parse(BOM + 'data: b\n\n')).toEqual([])
 	})
 
-	it('D4 runs of blank lines and comment-only lines dispatch nothing', () => {
+	// D4
+	it('dispatches nothing for runs of blank lines and comment-only lines', () => {
 		expect(new SSEParser().parse('\n\n\n:\n:\n\n')).toEqual([])
 	})
 
-	it('D5 a line of only spaces is an ignored unknown field', () => {
+	// D5
+	it('ignores a line of only spaces as an unknown field', () => {
 		expect(new SSEParser().parse('   \n\n')).toEqual([])
 	})
 
-	it('D6 an ANSI/control-garbage line is ignored; an adjacent data: line still emits', () => {
+	// D6
+	it('ignores an ANSI control line while emitting an adjacent data line', () => {
 		expect(new SSEParser().parse('\x1b[31mred\x1b[0m\ndata: x\n\n')).toEqual([{ data: 'x' }])
 	})
 
-	it('D7 CRLF-terminated fields carry no stray \\r in their surfaced values', () => {
+	// D7
+	it('strips stray carriage returns from surfaced CRLF-terminated fields', () => {
 		const parser = new SSEParser()
 
 		const events = parser.parse(
@@ -775,18 +808,21 @@ describe('SSEParser — (D) adversarial & malformed', () => {
 })
 
 describe('SSEParser — (E) limits & volume (CI-fast, deterministic)', () => {
-	it('E1 10,000 events in one chunk dispatch as exactly 10,000 events', () => {
+	// E1
+	it('dispatches 10,000 events in one chunk as 10,000 separate events', () => {
 		const events = new SSEParser().parse('data: x\n\n'.repeat(10000))
 		expect(events).toHaveLength(10000)
 	})
 
-	it('E2 a 1 MB single data line parses whole', () => {
+	// E2
+	it('parses a 1 MB single data line whole', () => {
 		const payload = 'x'.repeat(1_000_000)
 		const [event] = new SSEParser().parse(`data: ${payload}\n\n`)
 		expect(event?.data.length).toBe(1_000_000)
 	})
 
-	it('E3 one event built from 10,000 data: lines dispatches as a single, correctly-joined event', () => {
+	// E3
+	it('joins 10,000 data lines into one event', () => {
 		const lines = Array.from({ length: 10000 }, () => 'data: x').join('\n')
 		const [event] = new SSEParser().parse(`${lines}\n\n`)
 
@@ -796,25 +832,29 @@ describe('SSEParser — (E) limits & volume (CI-fast, deterministic)', () => {
 		expect(event?.data).toBe(Array.from({ length: 10000 }, () => 'x').join('\n'))
 	})
 
-	it('E4 a 100k-character unknown field name is ignored without hanging', () => {
+	// E4
+	it('ignores a 100k-character unknown field name without hanging', () => {
 		const hugeField = 'x'.repeat(100000)
 		const events = new SSEParser().parse(`${hugeField}: val\ndata: y\n\n`)
 		expect(events).toEqual([{ data: 'y' }])
 	})
 
-	it('E5 an oversized retry value parses to the precision-lossy Number() result', () => {
+	// E5
+	it('parses an oversized retry value to the Number() result', () => {
 		const raw = '99999999999999999999'
 		const [event] = new SSEParser().parse(`retry: ${raw}\ndata: x\n\n`)
 		expect(event?.retry).toBe(Number(raw))
 	})
 
-	describe('E6 limit / overflow battery', () => {
-		it('(a) unbounded (default) parser buffers a multi-MB partial line without throwing', () => {
+	describe('limit / overflow battery (E6)', () => {
+		// (a)
+		it('buffers a multi-MB partial line without throwing when unbounded', () => {
 			const parser = new SSEParser()
 			expect(() => parser.parse('data: ' + 'x'.repeat(3_000_000))).not.toThrow()
 		})
 
-		it('(b) a configured limit throws SSEError(OVERFLOW) once the buffered total would exceed it', () => {
+		// (b)
+		it('throws SSEError(OVERFLOW) once the buffered total would exceed limit', () => {
 			const parser = createSSEParser({ limit: 10 })
 
 			const thrown = captureError(() => parser.parse('x'.repeat(20)))
@@ -822,7 +862,8 @@ describe('SSEParser — (E) limits & volume (CI-fast, deterministic)', () => {
 			expect(expectSSEError(thrown).code).toBe('OVERFLOW')
 		})
 
-		it('(c) exactly-at-limit does not throw; one character over does', () => {
+		// (c)
+		it('accepts input exactly at limit and throws one character over', () => {
 			const atLimit = new SSEParser({ limit: 5 })
 			expect(() => atLimit.parse('12345')).not.toThrow()
 
@@ -830,7 +871,8 @@ describe('SSEParser — (E) limits & volume (CI-fast, deterministic)', () => {
 			expect(() => overLimit.parse('123456')).toThrow(/exceed the configured limit/)
 		})
 
-		it('(d) the throwing call leaves prior state intact and clear() makes the parser reusable', () => {
+		// (d)
+		it('leaves prior state intact on overflow and becomes reusable after clear', () => {
 			const parser = createSSEParser({ limit: 20 })
 
 			expect(parser.parse('data: ab\n')).toEqual([])
@@ -847,7 +889,8 @@ describe('SSEParser — (E) limits & volume (CI-fast, deterministic)', () => {
 			expect(parser.parse('data: fresh\n\n')).toEqual([{ data: 'fresh' }])
 		})
 
-		it('(e) accumulated event fields count toward the total — many small data: lines eventually overflow', () => {
+		// (e)
+		it('counts accumulated event fields toward the limit so repeated data lines overflow', () => {
 			const parser = createSSEParser({ limit: 50 })
 
 			const failure = Array.from({ length: 100 })
@@ -866,30 +909,30 @@ describe('SSEParser — (E) limits & volume (CI-fast, deterministic)', () => {
 		})
 	})
 
-	describe('E7 flush() battery', () => {
+	describe('flush() battery (E7)', () => {
 		it('flushes an unterminated trailing line', () => {
 			const parser = new SSEParser()
 			expect(parser.parse('data: x')).toEqual([])
 			expect(parser.flush()).toEqual([{ data: 'x' }])
 		})
 
-		it('flush on empty state returns []', () => {
+		it('returns an empty array when flushing empty state', () => {
 			expect(new SSEParser().flush()).toEqual([])
 		})
 
-		it('flush after a completed (dispatched) event returns []', () => {
+		it('returns an empty array when flushing after a completed event', () => {
 			const parser = new SSEParser()
 			expect(parser.parse('data: x\n\n')).toEqual([{ data: 'x' }])
 			expect(parser.flush()).toEqual([])
 		})
 
-		it('flush when only a comment/partial comment is buffered returns []', () => {
+		it('returns an empty array when flushing a buffered partial comment', () => {
 			const parser = new SSEParser()
 			expect(parser.parse(': partial comment')).toEqual([])
 			expect(parser.flush()).toEqual([])
 		})
 
-		it('flush does not clear the sticky id/retry', () => {
+		it('keeps the sticky id and retry after flushing', () => {
 			const parser = new SSEParser()
 			expect(parser.parse('id: 1\nretry: 100\ndata: x')).toEqual([])
 			expect(parser.flush()).toEqual([{ data: 'x', id: '1', retry: 100 }])
@@ -897,21 +940,21 @@ describe('SSEParser — (E) limits & volume (CI-fast, deterministic)', () => {
 			expect(parser.retry).toBe(100)
 		})
 
-		it('flush then continued parsing still works', () => {
+		it('continues parsing normally after flushing', () => {
 			const parser = new SSEParser()
 			expect(parser.parse('data: x')).toEqual([])
 			expect(parser.flush()).toEqual([{ data: 'x' }])
 			expect(parser.parse('data: y\n\n')).toEqual([{ data: 'y' }])
 		})
 
-		it('double flush — the second call returns []', () => {
+		it('returns an empty array on a second consecutive flush', () => {
 			const parser = new SSEParser()
 			expect(parser.parse('data: x')).toEqual([])
 			expect(parser.flush()).toEqual([{ data: 'x' }])
 			expect(parser.flush()).toEqual([])
 		})
 
-		it('flush clears a field-only trailing block — nothing leaks into the next event', () => {
+		it('clears a field-only trailing block on flush so nothing leaks into the next event', () => {
 			const parser = new SSEParser()
 			expect(parser.parse('event: ping\n')).toEqual([])
 			expect(parser.flush()).toEqual([])
@@ -922,7 +965,8 @@ describe('SSEParser — (E) limits & volume (CI-fast, deterministic)', () => {
 })
 
 describe('SSEParser — (F) API contract', () => {
-	it('F3 clear() mid-CRLF drops the carriage hold — a following \\n is a fresh blank line', () => {
+	// F3
+	it('drops the carriage hold on clear so a following newline is a fresh blank line', () => {
 		const parser = new SSEParser()
 
 		expect(parser.parse('data: x\r')).toEqual([])
@@ -934,7 +978,8 @@ describe('SSEParser — (F) API contract', () => {
 		expect(parser.parse('\ndata: y\n\n')).toEqual([{ data: 'y' }])
 	})
 
-	it('F4 returned arrays are never aliased across calls — mutating a copy does not leak', () => {
+	// F4
+	it('never aliases returned arrays across calls so mutating a copy cannot leak', () => {
 		const parser = new SSEParser()
 
 		const first = parser.parse('data: 1\n\n')
@@ -988,18 +1033,21 @@ describe('SSEParser — (G) property / invariant suites', () => {
 
 	const EXPECTED = new SSEParser().parse(CORPUS)
 
-	it('G0 the corpus dispatches events', () => {
+	// G0
+	it('dispatches events from the shared corpus', () => {
 		expect(EXPECTED.length).toBeGreaterThan(0)
 	})
 
-	it('G1 every fixed-size and two-way-split chunking of the corpus matches the whole-string parse', () => {
+	// G1
+	it('matches the whole-string parse across every fixed-size and two-way split chunking', () => {
 		for (const chunks of chunkings(CORPUS)) {
 			const parser = new SSEParser()
 			expect(feedAll(parser, chunks)).toEqual(EXPECTED)
 		}
 	})
 
-	it('G2 parse(a+b) === parse(a) then parse(b), for boundary pairs landing on CRLF/colon/BOM/blank-line', () => {
+	// G2
+	it('matches combined parsing across split boundary pairs on CRLF, colon, BOM, and blank lines', () => {
 		const pairs: ReadonlyArray<[string, string]> = [
 			['data: x\r', '\ndata: y\n\n'],
 			['data', ': x\n\n'],
@@ -1014,7 +1062,8 @@ describe('SSEParser — (G) property / invariant suites', () => {
 		}
 	})
 
-	it('G3 25 seeded-fuzz random partitions of the corpus all match the whole-string parse', () => {
+	// G3
+	it('matches the whole-string parse across 25 seeded random partitions of the corpus', () => {
 		const rng = seededRandom(0xc0ffee)
 
 		Array.from({ length: 25 }).forEach(() => {
