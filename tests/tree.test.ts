@@ -1,7 +1,11 @@
 import {
+	appendMatrixConflict,
+	buildMatrixSubjects,
 	collectMatrixOwed,
+	dropMatrixRow,
 	executeScenarios,
 	renderMatrixFindings,
+	replaceMatrixOutcome,
 	scanMatrix,
 	scanMatrixCases,
 	scanMatrixIdle,
@@ -12,15 +16,11 @@ import {
 } from '@orkestrel/test'
 import { describe, expect, it } from 'vitest'
 import {
-	appendMatrixConflict,
 	appendRawSSEMatrixRow,
-	buildMatrixSubjects,
 	buildSSEScenarios,
 	collectSSECases,
 	createSSEScenarioContext,
-	dropMatrixRow,
 	readSSEMatrix,
-	replaceMatrixOutcome,
 	SSE_EVENTS_MATRIX,
 	SSE_SPOKEN_RULES,
 	SSE_STATES,
@@ -120,7 +120,7 @@ describe('sse matrix planted negative controls', () => {
 	})
 
 	it('catches a planted outcome conflict through scanMatrix and scanMatrixTransitions', () => {
-		const mutated = appendMatrixConflict(SSE_MATRIX, 'sse-1', 'sse-999', 'to', 'partial')
+		const mutated = appendMatrixConflict(SSE_MATRIX, 'sse-1', 'to', 'partial', 'sse-999')
 		const staticFindings = scanMatrix(mutated)
 		const transitionFindings = scanMatrixTransitions(mutated, {
 			states: [...SSE_STATES],

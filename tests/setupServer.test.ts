@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-	appendMatrixConflict,
 	appendRawSSEMatrixRow,
-	buildMatrixSubjects,
 	buildSSEScenarios,
 	buildSSETransitions,
 	collectSSECases,
 	createSSEScenarioContext,
-	dropMatrixRow,
 	readSSEMatrix,
-	replaceMatrixOutcome,
-	replaceMatrixWhy,
 	SSE_CODES,
 	SSE_EVENTS_MATRIX,
 	SSE_OUTPUTS,
@@ -40,8 +35,7 @@ describe('SSE matrix catalogs and loaders', () => {
 		expect(SSE_SPOKEN_RULES).toHaveLength(2)
 	})
 
-	it('builds all 56 subjects, transitions, scenarios, and real-parser cases', () => {
-		expect(buildMatrixSubjects({ from: SSE_STATES, event: SSE_EVENTS_MATRIX })).toHaveLength(56)
+	it('builds all 56 transitions, scenarios, and real-parser cases', () => {
 		expect(buildSSETransitions()).toHaveLength(56)
 		expect(buildSSEScenarios()).toHaveLength(56)
 		expect(collectSSECases()).toHaveLength(56)
@@ -62,26 +56,8 @@ describe('SSEScenarioContext and matrix mutation helpers', () => {
 		expect(context.sticky).toBe('kept')
 	})
 
-	it('drops a row, replaces outcomes and rationale, and appends conflicts or raw rows', () => {
+	it('appends raw SSE matrix rows and drops named ids', () => {
 		const matrix = readSSEMatrix()
-
-		const dropped = dropMatrixRow(matrix, 'sse-1')
-		expect(dropped.rows).toHaveLength(matrix.rows.length - 1)
-		expect(dropped.rows.some((row) => row.id === 'sse-1')).toBe(false)
-
-		const retargeted = replaceMatrixOutcome(matrix, 'sse-1', 'to', 'partial')
-		expect(
-			retargeted.rows
-				.find((row) => row.id === 'sse-1')
-				?.outcomes.find((outcome) => outcome.key === 'to')?.value,
-		).toBe('partial')
-
-		const reworded = replaceMatrixWhy(matrix, 'sse-1', 'Updated rationale.')
-		expect(reworded.rows.find((row) => row.id === 'sse-1')?.why).toBe('Updated rationale.')
-
-		const conflicted = appendMatrixConflict(matrix, 'sse-1', 'sse-999', 'to', 'partial')
-		expect(conflicted.rows).toHaveLength(matrix.rows.length + 1)
-
 		const appended = appendRawSSEMatrixRow(
 			'| sse-998 | orphan | emptyChunk | orphan | nothing | absent | kept | Orphaned state row. | holds | |',
 			['sse-1'],

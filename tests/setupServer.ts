@@ -1,11 +1,4 @@
-import type {
-	Matrix,
-	MatrixCase,
-	MatrixSubject,
-	MatrixValue,
-	StateScenario,
-	StateTransition,
-} from '@orkestrel/test'
+import type { Matrix, MatrixCase, StateScenario, StateTransition } from '@orkestrel/test'
 import type { SSEEvent, SSEParserInterface } from '@src/core'
 import { readFileSync } from 'node:fs'
 import {
@@ -416,81 +409,6 @@ export function collectSSECases(): readonly MatrixCase[] {
 		}
 	})
 	return filterMatrixDistinct(cases)
-}
-
-/** Builds the Cartesian product of matrix subjects across ordered axis value lists. */
-export function buildMatrixSubjects(
-	axes: Readonly<Record<string, readonly MatrixValue[]>>,
-): readonly MatrixSubject[] {
-	const entries = Object.entries(axes)
-	return entries.reduce<readonly MatrixSubject[]>(
-		(subjects, [field, values]) =>
-			subjects.flatMap((subject) => values.map((value) => ({ ...subject, [field]: value }))),
-		[{}],
-	)
-}
-
-/** Returns a copy of `matrix` with the named row id removed. */
-export function dropMatrixRow(matrix: Matrix, id: string): Matrix {
-	return {
-		...matrix,
-		rows: matrix.rows.filter((row) => row.id !== id),
-	}
-}
-
-/** Returns a copy of `matrix` with one row's outcome value replaced. */
-export function replaceMatrixOutcome(
-	matrix: Matrix,
-	id: string,
-	key: string,
-	value: MatrixValue,
-): Matrix {
-	return {
-		...matrix,
-		rows: matrix.rows.map((row) =>
-			row.id === id
-				? {
-						...row,
-						outcomes: row.outcomes.map((outcome) =>
-							outcome.key === key ? { ...outcome, value } : outcome,
-						),
-					}
-				: row,
-		),
-	}
-}
-
-/** Returns a copy of `matrix` with one row's `why` prose replaced. */
-export function replaceMatrixWhy(matrix: Matrix, id: string, why: string): Matrix {
-	return {
-		...matrix,
-		rows: matrix.rows.map((row) => (row.id === id ? { ...row, why } : row)),
-	}
-}
-
-/** Returns a copy of `matrix` with a conflicting row appended by cloning `sourceId` with a mutated outcome. */
-export function appendMatrixConflict(
-	matrix: Matrix,
-	sourceId: string,
-	conflictId: string,
-	key: string,
-	value: MatrixValue,
-): Matrix {
-	const source = matrix.rows.find((row) => row.id === sourceId)
-	if (source === undefined) throw new Error(`Missing source matrix row: ${sourceId}`)
-	return {
-		...matrix,
-		rows: [
-			...matrix.rows,
-			{
-				...source,
-				id: conflictId,
-				outcomes: source.outcomes.map((outcome) =>
-					outcome.key === key ? { ...outcome, value } : outcome,
-				),
-			},
-		],
-	}
 }
 
 /** Appends a raw Markdown rule line to the `sse` matrix text (optionally dropping row ids) and re-parses it. */
