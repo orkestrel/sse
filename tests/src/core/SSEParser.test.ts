@@ -1,18 +1,16 @@
 import { BOM } from '@orkestrel/codec'
 import { NUL, SSEParser, createSSEParser, isSSEError } from '@src/core'
 import { seededRandom } from '@orkestrel/contract'
-import { captureError, requireValue } from '@orkestrel/test'
-import { describe, expect, it } from 'vitest'
 import {
-	CR,
-	LF,
-	tabulation,
-	chunkings,
-	expectSSEError,
-	feedAll,
-	partition,
-	sliceStream,
-} from '../../setup.js'
+	buildChunkSequences,
+	captureError,
+	feedChunks,
+	partitionChunks,
+	requireValue,
+	sliceChunks,
+} from '@orkestrel/test'
+import { describe, expect, it } from 'vitest'
+import { CR, LF, tabulation, expectSSEError } from '../../setup.js'
 
 // The Server-Sent-Events stream parser — the load-bearing behavior is blank-line
 // dispatch over a buffered, cross-chunk-reassembled wire: within an event each line
@@ -451,19 +449,19 @@ describe('SSEParser — realistic streamed completion at arbitrary chunk boundar
 	]
 
 	it('reassembles when fed as one whole chunk', () => {
-		expect(feedAll(new SSEParser(), sliceStream(stream, stream.length))).toEqual(expected)
+		expect(feedChunks(new SSEParser(), sliceChunks(stream, stream.length))).toEqual(expected)
 	})
 
 	it('reassembles when split mid-field / mid-data (3-char slices)', () => {
-		expect(feedAll(new SSEParser(), sliceStream(stream, 3))).toEqual(expected)
+		expect(feedChunks(new SSEParser(), sliceChunks(stream, 3))).toEqual(expected)
 	})
 
 	it('reassembles when split one character at a time', () => {
-		expect(feedAll(new SSEParser(), sliceStream(stream, 1))).toEqual(expected)
+		expect(feedChunks(new SSEParser(), sliceChunks(stream, 1))).toEqual(expected)
 	})
 
 	it('streams the data deltas in order regardless of chunking', () => {
-		expect(feedAll(new SSEParser(), sliceStream(stream, 2)).map((event) => event.data)).toEqual([
+		expect(feedChunks(new SSEParser(), sliceChunks(stream, 2)).map((event) => event.data)).toEqual([
 			'The',
 			'quick',
 			'fox',
@@ -657,7 +655,7 @@ describe('SSEParser — (B) cross-chunk / incremental', () => {
 		}
 		interleaved.push('')
 
-		expect(feedAll(new SSEParser(), interleaved)).toEqual(expected)
+		expect(feedChunks(new SSEParser(), interleaved)).toEqual(expected)
 	})
 
 	// B4
@@ -677,11 +675,11 @@ describe('SSEParser — (B) cross-chunk / incremental', () => {
 			'event: done\ndata: [DONE]\nid: 9\n\n'
 		const expected = new SSEParser().parse(corpus)
 
-		const chunks = sliceStream(corpus, 8).flatMap((chunk) =>
+		const chunks = sliceChunks(corpus, 8).flatMap((chunk) =>
 			chunk.length > 7 ? [chunk.slice(0, 7), chunk.slice(7)] : [chunk],
 		)
 
-		expect(feedAll(new SSEParser(), chunks)).toEqual(expected)
+		expect(feedChunks(new SSEParser(), chunks)).toEqual(expected)
 	})
 })
 
@@ -1040,9 +1038,9 @@ describe('SSEParser — (G) property / invariant suites', () => {
 
 	// G1
 	it('matches the whole-string parse across every fixed-size and two-way split chunking', () => {
-		for (const chunks of chunkings(CORPUS)) {
+		for (const chunks of buildChunkSequences(CORPUS)) {
 			const parser = new SSEParser()
-			expect(feedAll(parser, chunks)).toEqual(EXPECTED)
+			expect(feedChunks(parser, chunks)).toEqual(EXPECTED)
 		}
 	})
 
@@ -1057,7 +1055,7 @@ describe('SSEParser — (G) property / invariant suites', () => {
 
 		for (const [a, b] of pairs) {
 			const combined = new SSEParser().parse(a + b)
-			const split = feedAll(new SSEParser(), [a, b])
+			const split = feedChunks(new SSEParser(), [a, b])
 			expect(split).toEqual(combined)
 		}
 	})
@@ -1067,9 +1065,9 @@ describe('SSEParser — (G) property / invariant suites', () => {
 		const rng = seededRandom(0xc0ffee)
 
 		Array.from({ length: 25 }).forEach(() => {
-			const chunks = partition(CORPUS, rng)
+			const chunks = partitionChunks(CORPUS, rng)
 			const parser = new SSEParser()
-			expect(feedAll(parser, chunks)).toEqual(EXPECTED)
+			expect(feedChunks(parser, chunks)).toEqual(EXPECTED)
 		})
 	})
 })

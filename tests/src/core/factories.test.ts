@@ -1,7 +1,7 @@
 import { SSEParser, createSSEParser } from '@src/core'
-import { captureError } from '@orkestrel/test'
+import { captureError, feedChunks } from '@orkestrel/test'
 import { describe, expect, it } from 'vitest'
-import { expectSSEError, feedAll } from '../../setup.js'
+import { expectSSEError } from '../../setup.js'
 
 // The parser factory — createSSEParser returns a working SSEParserInterface. Full
 // buffering / malformed / cross-chunk behavior lives in SSEParser.test.ts; this file
@@ -58,8 +58,8 @@ describe('createSSEParser', () => {
 			'event: delta\ndata: quick\n\n' +
 			'event: done\ndata: [DONE]\nid: 9\nretry: 100\n\n'
 
-		const fromFactory = feedAll(createSSEParser(), [corpus])
-		const fromClass = feedAll(new SSEParser(), [corpus])
+		const fromFactory = feedChunks(createSSEParser(), [corpus])
+		const fromClass = feedChunks(new SSEParser(), [corpus])
 
 		expect(fromFactory).toEqual(fromClass)
 	})
