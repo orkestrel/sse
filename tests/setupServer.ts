@@ -2,6 +2,7 @@ import type { Matrix, MatrixCase, StateScenario, StateTransition } from '@orkest
 import type { SSEEvent, SSEParserInterface } from '@src/core'
 import { readFileSync } from 'node:fs'
 import {
+	buildMatrixTransitions,
 	captureError,
 	filterMatrixDistinct,
 	parseMatrix,
@@ -17,7 +18,7 @@ const MATRIX_DIRECTORY = new URL('tests/fixtures/matrices/', WORKSPACE_ROOT)
 const MATRIX_FILE = new URL('tests/fixtures/matrices/sse.md', WORKSPACE_ROOT)
 
 /** Lists all observable framing states modeled for `SSEParser`. */
-export const SSE_STATES: readonly string[] = Object.freeze([
+export const SSE_STATES: readonly SSEFramingState[] = Object.freeze([
 	'empty',
 	'partial',
 	'accumulating',
@@ -25,7 +26,7 @@ export const SSE_STATES: readonly string[] = Object.freeze([
 ])
 
 /** Lists all framing, field, dispatch, overflow, and reset events modeled for `SSEParser`. */
-export const SSE_EVENTS_MATRIX: readonly string[] = Object.freeze([
+export const SSE_EVENTS_MATRIX: readonly SSEFramingEvent[] = Object.freeze([
 	'emptyChunk',
 	'partialLine',
 	'comment',
@@ -304,40 +305,6 @@ export class SSEScenarioContext {
 	}
 }
 
-function narrowSSEState(value: string): SSEFramingState {
-	if (
-		value === 'empty' ||
-		value === 'partial' ||
-		value === 'accumulating' ||
-		value === 'carriage'
-	) {
-		return value
-	}
-	throw new Error(`Invalid SSE state: ${value}`)
-}
-
-function narrowSSEEvent(value: string): SSEFramingEvent {
-	if (
-		value === 'emptyChunk' ||
-		value === 'partialLine' ||
-		value === 'comment' ||
-		value === 'dataField' ||
-		value === 'metaField' ||
-		value === 'validId' ||
-		value === 'nulId' ||
-		value === 'validRetry' ||
-		value === 'invalidRetry' ||
-		value === 'carriageEnd' ||
-		value === 'dispatchBlank' ||
-		value === 'flush' ||
-		value === 'overflow' ||
-		value === 'clear'
-	) {
-		return value
-	}
-	throw new Error(`Invalid SSE event: ${value}`)
-}
-
 /** Reads and parses the tracked `sse` Markdown decision matrix fixture. */
 export function readSSEMatrix(): Matrix {
 	return readMatrix(MATRIX_DIRECTORY, 'sse')
@@ -347,20 +314,7 @@ export function readSSEMatrix(): Matrix {
 export function buildSSETransitions(): ReadonlyArray<
 	StateTransition<SSEFramingState, SSEFramingEvent>
 > {
-	const matrix = readSSEMatrix()
-	return SSE_STATES.flatMap((fromValue) =>
-		SSE_EVENTS_MATRIX.map((eventValue) => {
-			const from = narrowSSEState(fromValue)
-			const event = narrowSSEEvent(eventValue)
-			const resolved = resolveMatrix(matrix, { from, event }, 'today')
-			return {
-				name: `${from} --(${event})--> ${String(resolved.to)}`,
-				from,
-				event,
-				to: narrowSSEState(String(resolved.to)),
-			}
-		}),
-	)
+	return buildMatrixTransitions(readSSEMatrix(), SSE_STATES, SSE_EVENTS_MATRIX, 'today')
 }
 
 /** Builds executable `StateScenario` records covering all 56 `SSEParser` transitions. */
